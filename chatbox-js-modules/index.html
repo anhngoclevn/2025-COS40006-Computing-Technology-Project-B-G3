@@ -1,0 +1,920 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<title>Swinburne Chatbot + Avatar</title>
+<style>
+/* ================= GENERAL ================= */
+#chatbot-container { position: fixed; bottom: 20px; right: 20px; font-family: Arial,sans-serif; z-index: 99999; }
+#chatbot-button { background:#b5121b; color:#fff; padding:10px; border-radius:50%; cursor:pointer; width:50px; height:50px; display:flex; justify-content:center; align-items:center; font-size:24px; transition: transform 0.2s; box-shadow:0 2px 8px rgba(0,0,0,0.3);}
+#chatbot-button:hover { transform: scale(1.1); }
+
+/* ================= CHAT BOX ================= */
+#chatbot-box { position:absolute; bottom:60px; right:0; width:340px; height:500px; background:#fff; border:1px solid #ddd; border-radius:10px; box-shadow:0 4px 12px rgba(0,0,0,0.25); display:flex; flex-direction:column; overflow:hidden; visibility:hidden; opacity:0; transform:translateY(20px); transition: all 0.3s;}
+#chatbot-box.active { visibility:visible; opacity:1; transform:translateY(0); }
+
+/* ================= HEADER ================= */
+#chatbot-header { background:#b5121b; color:white; padding:10px; font-weight:bold; display:flex; justify-content:space-between; align-items:center; }
+#chatbot-close { cursor:pointer; font-size:16px; }
+
+/* ================= USER INFO ================= */
+#chatbot-userinfo { padding:15px; font-size:14px; display:flex; flex-direction:column; flex:1;}
+#chatbot-userinfo input { margin:6px 0; padding:6px; border:1px solid #ccc; border-radius:5px;}
+#chatbot-userinfo button { background:#b5121b; color:#fff; border:none; padding:8px 12px; border-radius:5px; cursor:pointer; margin-top:8px;}
+
+/* ================= CHAT AREA ================= */
+#chatbot-chat, #voice-mode { flex:1; display:none; flex-direction:column; min-height:0; }
+#chatbot-messages { flex:1; overflow-y:auto; padding:10px; display:flex; flex-direction:column; background:#fafafa; }
+.chatbot-msg { margin:5px 0; padding:8px 10px; border-radius:6px; max-width:80%; word-wrap:break-word; line-height:1.4; }
+.user-msg { background:#e0e0e0; text-align:right; margin-left:auto; }
+.bot-msg { background:#f8d7da; text-align:left; margin-right:auto; }
+
+/* ================= SUGGESTIONS ================= */
+#chatbot-suggestions { flex-shrink:0; padding:8px; border-top:1px solid #ddd; display:flex; flex-wrap:wrap; gap:6px; background:#fff; }
+#chatbot-suggestions button { background:#fff; border:1px solid #b5121b; color:#b5121b; padding:5px 8px; border-radius:5px; font-size:12px; cursor:pointer; transition:all 0.2s; }
+#chatbot-suggestions button:hover { background:#b5121b; color:#fff; transform: scale(1.05); }
+
+/* ================= INPUT ================= */
+#chatbot-input { flex-shrink:0; display:flex; padding:6px; border-top:1px solid #ddd; background:#fff; }
+#chatbot-input input { flex:1; border:1px solid #ccc; border-radius:5px; padding:6px; font-size:14px; }
+#chatbot-input button { background:#b5121b; color:#fff; border:none; padding:6px 10px; border-radius:5px; cursor:pointer; margin-left:5px; transition:all 0.2s; }
+#chatbot-input button:hover { background:#8c0e14; }
+
+/* ================= VOICE MODE ================= */
+#voice-mode {
+  flex: 1;
+  display: none;
+  flex-direction: column;
+  min-height: 0;
+  text-align: center;
+  position: relative;
+}
+
+#switch-to-text, #switch-to-voice {
+  margin: 3px auto;
+  padding: 8px 16px;           /* lớn hơn, dễ click */
+  font-size: 15px;
+  font-weight: 600;            /* chữ đậm hơn */
+  border-radius: 25px;         /* bo tròn kiểu “pill” */
+  border: none;
+  cursor: pointer;
+  background: linear-gradient(135deg, #e74c3c, #b5121b); /* gradient đẹp mắt */
+  color: white;
+  transition: all 0.3s ease;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.2); /* bóng nhẹ nổi bật */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#voice-lang-toggle {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin: 6px 0 12px;
+}
+
+#voice-lang-toggle button {
+  padding: 6px 12px;
+  font-size: 13px;
+  border-radius: 999px;
+  border: 1px solid #b5121b;
+  background: white;
+  color: #b5121b;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-weight: 600;
+  min-width: 48px;
+}
+
+#voice-lang-toggle button.active {
+  background: #b5121b;
+  color: white;
+}
+
+#switch-to-text:hover, #switch-to-voice:hover {
+  transform: translateY(-2px) scale(1.05); /* hover nhúc nhích */
+  background: linear-gradient(135deg, #b5121b, #8c0e14); /* gradient khi hover */
+  box-shadow: 0 6px 16px rgba(0,0,0,0.25); /* bóng mạnh hơn */
+}
+
+/* Avatar */
+#voice-mode #avatar-container {
+  flex: 0 0 200px; /* cố định chiều cao 200px */
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 10px 0;
+}
+
+
+#voice-mode #avatar-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Voice status */
+#voice-status {
+  flex-shrink: 0;
+  font-size: 15px;
+  color: #555;
+  margin-bottom: 10px;
+}
+
+/* ================= VOICE CONTROLS BUTTONS ================= */
+#voice-controls {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+#voice-controls button {
+  font-size: 24px;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  border: none;
+  cursor: pointer;
+  color: white;
+  transition: all 0.2s;
+}
+
+#voice-controls button:hover {
+  transform: scale(1.1);
+}
+
+/* Màu nền theo chức năng */
+#voice-mic { background: #e74c3c; }
+#voice-mic.listening { background: #2ecc71; }
+#voice-stop { background: #b5121b; }
+#voice-continue { background: #2ecc71; }
+
+/* Ẩn các nút theo trạng thái JS */
+#voice-stop, #voice-continue { display: none; }
+
+/* ================= AVATAR ================= */
+#voice-mode #avatar-container {
+  /* Bỏ position: absolute, bottom, left, transform */
+  /* Bỏ width: 180px, height: 200px */
+  
+  flex: 1; /* << Đây là thay đổi quan trọng nhất */
+  width: 100%;
+  min-height: 0; /* Giúp flexbox hoạt động chính xác */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100000;
+  margin: 10px 0; /* Thêm khoảng cách trên và dưới */
+}
+
+#voice-mode #avatar-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* ================= LOADING (3 chấm nhảy) ================= */
+.typing-indicator {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  justify-content: flex-start;
+  height: 20px;
+  margin: 5px 0;
+}
+
+.typing-indicator span {
+  width: 6px;
+  height: 6px;
+  background: #b5121b; /* đỏ đậm, dễ thấy */
+  border-radius: 50%;
+  animation: blink 1.4s infinite both;
+}
+
+.typing-indicator span:nth-child(2) {
+  animation-delay: 0.2s;
+}
+.typing-indicator span:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+@keyframes blink {
+  0%, 80%, 100% { opacity: 0.2; transform: translateY(0); }
+  40% { opacity: 1; transform: translateY(-4px); }
+}
+</style>
+</head>
+<body>
+<div id="chatbot-container">
+  <div id="chatbot-button">💬</div>
+  <div id="chatbot-box">
+    <div id="chatbot-header">Swinburne Admission Chatbot <span id="chatbot-close">✖</span></div>
+
+    <!-- USER INFO -->
+    <div id="chatbot-userinfo">
+      <h4>Vui lòng nhập thông tin</h4>
+      <input type="text" id="user-name" placeholder="Tên của bạn" /><br />
+      <input type="text" id="user-phone" placeholder="Số điện thoại" /><br />
+      <input type="email" id="user-email" placeholder="Email" /><br />
+      <button id="submit-user">Bắt đầu</button>
+    </div>
+
+    <!-- TEXT CHAT -->
+    <div id="chatbot-chat">
+      <button id="switch-to-voice">🎙️ Chuyển sang Voice Chat</button>
+      <div id="chatbot-messages"><div id="chatbot-end"></div></div>
+      <div id="chatbot-suggestions"></div>
+      <div id="chatbot-input">
+        <input type="text" id="chatbot-text" placeholder="Nhập câu hỏi..." />
+        <button id="chatbot-send">➤</button>
+      </div>
+    </div>
+
+    <!-- VOICE CHAT -->
+    <div id="voice-mode">
+    <button id="switch-to-text">⌨️ Chuyển sang Text Chat</button>
+    <div id="voice-lang-toggle">
+      <button data-lang="vi" class="active">VN</button>
+      <button data-lang="en">EN</button>
+    </div>
+
+    <div id="avatar-container">
+      <canvas id="avatar-canvas"></canvas>
+    </div>
+
+    <div id="voice-status">Nhấn micro để bắt đầu nói chuyện...</div>
+
+    <div id="voice-controls">
+      <button id="voice-mic">🎤</button>
+      <button id="voice-stop">⏹</button>
+      <button id="voice-continue">▶️</button>
+    </div>
+  </div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from "https://esm.run/three@0.163.0";
+import { GLTFLoader } from "https://esm.run/three@0.163.0/examples/jsm/loaders/GLTFLoader.js";
+import { franc } from "https://esm.run/franc-min@6";
+
+window.onload = () => {
+  const chatbotButton = document.getElementById("chatbot-button");
+  const chatbotBox = document.getElementById("chatbot-box");
+  const chatbotClose = document.getElementById("chatbot-close");
+  const userForm = document.getElementById("chatbot-userinfo");
+  const chatUI = document.getElementById("chatbot-chat");
+  const voiceUI = document.getElementById("voice-mode");
+  const submitUserBtn = document.getElementById("submit-user");
+  const chatbotMessages = document.getElementById("chatbot-messages");
+  const chatbotText = document.getElementById("chatbot-text");
+  const chatbotSend = document.getElementById("chatbot-send");
+  const suggestionBox = document.getElementById("chatbot-suggestions");
+  const voiceStatus = document.getElementById("voice-status");
+  const voiceMic = document.getElementById("voice-mic");
+  const switchToVoiceBtn = document.getElementById("switch-to-voice");
+  const switchToTextBtn = document.getElementById("switch-to-text");
+  const avatarContainer = document.getElementById("avatar-container");
+  const avatarCanvas = document.getElementById("avatar-canvas");
+  const voiceStop = document.getElementById("voice-stop");
+  const voiceContinue = document.getElementById("voice-continue");
+  const voiceLangToggle = document.getElementById("voice-lang-toggle");
+  const voiceLangButtons = Array.from(voiceLangToggle.querySelectorAll("button"));
+
+  let currentAudio = null;
+  let lastReply = "";
+  let lastVoiceLang = "vi";
+  let conversationId = null;
+  let botSpeaking = false;
+  let recognition;
+  let isListening = false;
+  let avatarModel = null, mouthMesh = null;
+  const SUGGESTIONS = ["Điều kiện tuyển sinh","Các ngành học","Học phí","Học bổng","Thời hạn đăng ký"];
+  let voiceLanguage = "vi";
+
+  function getRecognitionLocale(lang = voiceLanguage){
+    return lang === "en" ? "en-US" : "vi-VN";
+  }
+
+  function getIdleVoiceStatus(lang = voiceLanguage){
+    return lang === "en" ? "Tap the mic to speak..." : "Nhấn micro để nói...";
+  }
+
+  function applyVoiceLangUI(){
+    voiceLangButtons.forEach(btn => {
+      btn.classList.toggle("active", btn.dataset.lang === voiceLanguage);
+    });
+  }
+
+  function detectTextLanguage(text) {
+    if (!text || text.trim().length < 2) return null;
+    const trimmed = text.trim();
+    const detected = franc(trimmed, { only: ["eng", "vie"], minLength: Math.min(trimmed.length, 5) });
+    if (detected === "eng") return "en";
+    if (detected === "vie") return "vi";
+    const vietnameseChars = /[ăâđêôơưáàảãạắằẳẵặấầẩẫậéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ]/i;
+    if (vietnameseChars.test(trimmed)) return "vi";
+    const basicLatin = /[a-z]/i;
+    if (basicLatin.test(trimmed)) return "en";
+    return null;
+  }
+
+  function setVoiceLanguage(lang, options = {}){
+    if (!lang || voiceLanguage === lang) return;
+    voiceLanguage = lang;
+    applyVoiceLangUI();
+    if (recognition) {
+      if (isListening) {
+        recognition.stop();
+      } else {
+        recognition.lang = getRecognitionLocale();
+      }
+    }
+    if (!botSpeaking && !isListening && !options.silent) {
+      voiceStatus.innerText = getIdleVoiceStatus();
+    }
+  }
+
+  applyVoiceLangUI();
+  voiceStatus.innerText = getIdleVoiceStatus();
+
+  voiceLangButtons.forEach(btn => {
+    btn.addEventListener("click", () => {
+      setVoiceLanguage(btn.dataset.lang);
+    });
+  });
+
+  // ===== OPEN/CLOSE =====
+  chatbotButton.onclick = () => { chatbotButton.style.display="none"; chatbotBox.classList.add("active"); };
+  chatbotClose.onclick = () => { chatbotBox.classList.remove("active"); setTimeout(()=>{chatbotButton.style.display="flex";},300); };
+
+  // ===== SWITCH TEXT/VOICE =====
+  switchToVoiceBtn.onclick = () => { 
+    chatUI.style.display="none"; 
+    voiceUI.style.display="flex"; 
+    suggestionBox.style.display = "none";
+
+    // Hiển thị avatar
+    avatarContainer.style.display="block"; 
+
+    // Resize avatar theo container
+    renderer.setSize(avatarContainer.clientWidth, avatarContainer.clientHeight);
+    camera.aspect = avatarContainer.clientWidth / avatarContainer.clientHeight;
+    camera.updateProjectionMatrix();
+  };
+
+  switchToTextBtn.onclick = () => { 
+    voiceUI.style.display="none"; 
+    chatUI.style.display="flex";
+    suggestionBox.style.display = "flex";
+
+    // Ẩn avatar khi chuyển sang text chat
+    avatarContainer.style.display="none"; 
+  };
+
+  // Resize avatar khi cửa sổ thay đổi
+  window.addEventListener('resize', () => {
+    if(avatarContainer.style.display !== 'none'){
+      renderer.setSize(avatarContainer.clientWidth, avatarContainer.clientHeight);
+      camera.aspect = avatarContainer.clientWidth / avatarContainer.clientHeight;
+      camera.updateProjectionMatrix();
+    }
+  });
+
+
+  // ===== USER INFO =====
+  submitUserBtn.onclick = async () => {
+    const name = document.getElementById("user-name").value.trim();
+    const phone = document.getElementById("user-phone").value.trim();
+    const email = document.getElementById("user-email").value.trim();
+    if(!name||!phone||!email){ alert("Vui lòng nhập đầy đủ thông tin!"); return; }
+    try{
+      const res = await fetch("http://127.0.0.1:5000/chat/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name,phone,email})});
+      const data = await res.json();
+      if(data.conversationId){
+        conversationId = data.conversationId;
+        userForm.style.display="none";
+        chatUI.style.display="flex";
+        renderSuggestions();
+        addMessage(`Xin chào ${name}! 👋 Tôi có thể giúp gì cho bạn hôm nay?`,"bot");
+      } else alert("Không khởi tạo được hội thoại!");
+    }catch(err){ alert("⚠️ Lỗi kết nối server!"); }
+  };
+
+  // ===== TEXT CHAT =====
+  chatbotSend.onclick = ()=>sendMessage();
+  chatbotText.addEventListener("keypress", e=>{ if(e.key==="Enter") sendMessage(); });
+
+  async function sendMessage(textOverride=null){
+    const text = textOverride||chatbotText.value.trim();
+    if(!text||!conversationId) return;
+    addMessage(text,"user");
+    chatbotText.value="";
+    const indicator = showTypingIndicator();
+
+    try {
+      const res = await fetch("http://127.0.0.1:5000/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ conversationId, prompt: text })
+      });
+      const data = await res.json();
+      hideTypingIndicator(indicator);
+
+      const reply = data.answer || data.response || "Xin lỗi, tôi chưa có câu trả lời.";
+      addMessage(reply, "bot");
+
+      // Hiển thị gợi ý mới nếu có
+      if (data.suggestions && Array.isArray(data.suggestions) && data.suggestions.length > 0) {
+        renderSuggestions(data.suggestions);
+      }
+
+      // Voice mode thì đọc luôn câu trả lời
+      if (voiceUI.style.display === "flex") {
+        await speak(reply, voiceLanguage);
+      }
+
+    } catch (err) {
+      hideTypingIndicator(indicator);
+      addMessage("⚠️ Lỗi kết nối tới server.","bot");
+    }
+  }
+
+
+  function addMessage(text,sender){
+    const div=document.createElement("div");
+    div.classList.add("chatbot-msg",sender==="user"?"user-msg":"bot-msg");
+    div.innerText=text;
+    const endDiv=document.getElementById("chatbot-end");
+    chatbotMessages.insertBefore(div,endDiv);
+    endDiv.scrollIntoView({behavior:"smooth"});
+  }
+  function showTypingIndicator(){
+  const div = document.createElement("div");
+  div.classList.add("chatbot-msg","bot-msg");
+  div.innerHTML = `
+    <div class="typing-indicator">
+      <span></span><span></span><span></span>
+    </div>`;
+  const endDiv = document.getElementById("chatbot-end");
+  chatbotMessages.insertBefore(div, endDiv);
+  endDiv.scrollIntoView({behavior:"smooth"});
+  return div;
+  }
+
+  function hideTypingIndicator(indicator){
+    if(indicator && indicator.parentNode){
+      indicator.parentNode.removeChild(indicator);
+    }
+  }
+
+
+  function renderSuggestions(suggestions = SUGGESTIONS) {
+    suggestionBox.innerHTML = "";
+    if (!suggestions || suggestions.length === 0) return;
+
+    suggestions.forEach(sug => {
+      const btn = document.createElement("button");
+      btn.innerText = sug;
+      btn.onclick = () => sendMessage(sug);
+      suggestionBox.appendChild(btn);
+    });
+  }
+
+
+  // ===== AVATAR 3D =====
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(40, avatarContainer.clientWidth/avatarContainer.clientHeight, 0.1, 1000);
+  const renderer = new THREE.WebGLRenderer({ canvas: avatarCanvas, alpha:true });
+  renderer.setSize(avatarContainer.clientWidth, avatarContainer.clientHeight);
+  const light = new THREE.DirectionalLight(0xffffff, 1);
+  light.position.set(1,1,2);
+  scene.add(light);
+  camera.position.set(0,1.6,1.8);
+  camera.lookAt(0,1.6,0);
+
+  const loader = new GLTFLoader();
+  const AVATAR_URL = "https://models.readyplayer.me/690b87c34f27e069d9356e8b.glb?morphTargets=ARKit";
+  loader.load(AVATAR_URL, gltf=>{
+    avatarModel = gltf.scene;
+    scene.add(avatarModel);
+
+    // Fit avatar vào canvas
+    const box = new THREE.Box3().setFromObject(avatarModel);
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+
+    const maxDim = Math.max(size.x, size.y, size.z);
+    const fov = camera.fov * (Math.PI/180);
+    const cameraZ = Math.abs(maxDim / 2 / Math.tan(fov/2));
+    const headTargetY = center.y + size.y * 0.75;
+    camera.position.set(center.x, headTargetY, cameraZ * 0.4);
+    camera.lookAt(center.x + 0.03, headTargetY, center.z);
+
+    avatarModel.scale.set(1.5,1.5,1.5);
+    avatarModel.traverse(o=>{
+      // Sửa lại: Chúng ta cần tìm chính xác mesh MẶT/ĐẦU, chứ không phải RĂNG
+      if(o.isSkinnedMesh && (o.name === 'Wolf3D_Head' || o.name === 'Wolf3D_Face')){
+        
+        // Kiểm tra xem mesh này có morphs không
+        if (o.morphTargetDictionary && "jawOpen" in o.morphTargetDictionary) {
+            mouthMesh = o;
+            console.log("ĐÃ TÌM THẤY MESH MẶT (HEAD/FACE):", o);
+        }
+      }
+    });
+    console.log("MOUTH MESH CHECK:", mouthMesh)
+  }, undefined, err=>console.error("Lỗi load avatar:",err));
+
+  function renderAvatar(){ requestAnimationFrame(renderAvatar); renderer.render(scene,camera); }
+  renderAvatar();
+  // ===== SPEAK (TTS + MOUTH) =====
+  async function speak(text, lang = voiceLanguage){
+    const effectiveLang = lang || voiceLanguage || "vi";
+    const STREAM_SUPPORTED = typeof MediaSource !== "undefined";
+    let cleanupCalled = false;
+
+    function cleanupAudio(audio, opts = {}) {
+      if (!audio || cleanupCalled) return;
+      cleanupCalled = true;
+
+      try {
+        if (opts.reader && typeof opts.reader.cancel === "function") {
+          opts.reader.cancel().catch(()=>{});
+        }
+      } catch {}
+
+      try {
+        if (opts.mediaSource && opts.mediaSource.readyState === "open") {
+          opts.mediaSource.endOfStream();
+        }
+      } catch {}
+
+      if (opts.audioCtx && opts.audioCtx.state !== "closed") {
+        opts.audioCtx.close().catch(()=>{});
+      }
+
+      if (opts.objectUrl) {
+        URL.revokeObjectURL(opts.objectUrl);
+      }
+
+      if (opts.srcNode) {
+        try {
+          opts.srcNode.disconnect();
+        } catch {}
+      }
+      if (opts.analyser) {
+        try {
+          opts.analyser.disconnect();
+        } catch {}
+      }
+    }
+
+    let audio = null;
+    let audioCtx = null;
+    let srcNode = null;
+    let analyser = null;
+    let dataArray = null;
+    let mediaSource = null;
+    let objectUrl = null;
+    let reader = null;
+
+    try{
+      botSpeaking = true;
+      voiceStatus.innerText = voiceLanguage === "en" ? "🔊 Speaking..." : "🔊 Đang phát âm...";
+      voiceMic.disabled = true;
+
+      // Ẩn mic, hiện nút stop
+      voiceMic.style.display = "none";
+      voiceContinue.style.display = "none";
+      voiceStop.style.display = "inline-block";
+      
+      // 1. Dừng audio cũ (nếu có)
+      if (currentAudio) {
+        if (typeof currentAudio._cleanup === "function") {
+          currentAudio._cleanup({ reason: "replace" });
+        }
+        currentAudio.pause();
+        currentAudio.onended = null;
+        currentAudio.onplay = null;
+      }
+
+      console.log("[SPEAK] Fetching TTS for text:", text);
+      const ttsParams = new URLSearchParams({
+        text,
+        lang: effectiveLang
+      });
+      const response = await fetch("http://127.0.0.1:5000/tts?" + ttsParams.toString());
+      
+      if (!response.ok) {
+        throw new Error(`TTS request failed: ${response.status}`);
+      }
+
+      lastReply = text;
+      lastVoiceLang = effectiveLang;
+
+      audio = new Audio();
+      audio.crossOrigin = "anonymous";
+
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      srcNode = audioCtx.createMediaElementSource(audio);
+      analyser = audioCtx.createAnalyser();
+      srcNode.connect(analyser);
+      analyser.connect(audioCtx.destination);
+      dataArray = new Uint8Array(analyser.frequencyBinCount);
+
+      function animateMouth(){
+        if(!mouthMesh || !analyser) return;
+        analyser.getByteFrequencyData(dataArray);
+        const volume = dataArray.reduce((a,b)=>a+b,0)/dataArray.length;
+        const open = Math.min(volume/100, 2);
+        if(mouthMesh.morphTargetInfluences){
+          const jawIdx = mouthMesh.morphTargetDictionary["jawOpen"];
+          if (jawIdx !== undefined) mouthMesh.morphTargetInfluences[jawIdx] = open;
+        }
+        if(!audio.paused) requestAnimationFrame(animateMouth);
+      }
+
+      const streamAvailable = STREAM_SUPPORTED && response.body && typeof response.body.getReader === "function";
+
+      if (streamAvailable) {
+        mediaSource = new MediaSource();
+        objectUrl = URL.createObjectURL(mediaSource);
+        audio.src = objectUrl;
+        reader = response.body.getReader();
+
+        const firstChunkPromise = new Promise((resolve, reject) => {
+          mediaSource.addEventListener("sourceopen", () => {
+            try {
+              const sourceBuffer = mediaSource.addSourceBuffer("audio/mpeg");
+              sourceBuffer.mode = "sequence";
+              const queue = [];
+              let streamEnded = false;
+              let firstAppended = false;
+
+              const appendFromQueue = () => {
+                if (!sourceBuffer.updating && queue.length > 0) {
+                  sourceBuffer.appendBuffer(queue.shift());
+                } else if (!sourceBuffer.updating && streamEnded && mediaSource.readyState === "open") {
+                  try {
+                    mediaSource.endOfStream();
+                  } catch {}
+                }
+              };
+
+              sourceBuffer.addEventListener("updateend", appendFromQueue);
+
+              (async function pump(){
+                try{
+                  while(true){
+                    const { value, done } = await reader.read();
+                    if (done) {
+                      streamEnded = true;
+                      appendFromQueue();
+                      if (!firstAppended) resolve();
+                      break;
+                    }
+                    const chunk = value.byteLength === value.buffer.byteLength
+                      ? value.buffer
+                      : value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength);
+                    queue.push(chunk);
+                    if (!firstAppended) {
+                      firstAppended = true;
+                      resolve();
+                    }
+                    appendFromQueue();
+                  }
+                } catch(err){
+                  reject(err);
+                }
+              })();
+            } catch(err){
+              reject(err);
+            }
+          }, { once: true });
+
+          mediaSource.addEventListener("error", (e) => {
+            reject(e instanceof Error ? e : new Error("MediaSource error"));
+          }, { once: true });
+        });
+
+        await firstChunkPromise;
+      } else {
+        const audioBlob = await response.blob();
+        console.log("[SPEAK] Received audio blob:", audioBlob.size, "bytes");
+        if (audioBlob.size === 0) {
+          throw new Error("Empty audio blob received");
+        }
+        objectUrl = URL.createObjectURL(audioBlob);
+        audio.src = objectUrl;
+      }
+
+      currentAudio = audio;
+
+      audio._cleanup = (opts = {}) => {
+        cleanupAudio(audio, {
+          reader,
+          mediaSource,
+          audioCtx,
+          srcNode,
+          analyser,
+          objectUrl,
+          ...opts
+        });
+      };
+
+      // 6. Event Listeners
+      audio.onplay = ()=>{
+        console.log("[SPEAK] Audio playing");
+        audioCtx.resume().then(()=>animateMouth());
+      };
+      
+      audio.onended = ()=>{
+        console.log("[SPEAK] Audio ended");
+        if (typeof audio._cleanup === "function") {
+          audio._cleanup({ reason: "ended" });
+        }
+        botSpeaking = false;
+        voiceStatus.innerText = getIdleVoiceStatus();
+        voiceMic.disabled = false;
+        voiceStop.style.display = "none";
+        voiceMic.style.display = "inline-block";
+        voiceContinue.style.display = "inline-block";
+      };
+
+      audio.onerror = (e) => {
+        console.error("[SPEAK] Audio error:", e);
+        if (typeof audio._cleanup === "function") {
+          audio._cleanup({ reason: "error" });
+        }
+        voiceStatus.innerText = voiceLanguage === "en" ? "Speech playback error." : "Lỗi phát âm.";
+        botSpeaking = false;
+        voiceMic.disabled = false;
+        voiceStop.style.display = "none";
+        voiceMic.style.display = "inline-block";
+      };
+
+      console.log("[SPEAK] Starting playback");
+      audio.play().catch(e => {
+        console.error("[SPEAK] Autoplay blocked:", e);
+        voiceStatus.innerText = voiceLanguage === "en" ? "Autoplay blocked, press play to listen." : "Bị chặn, nhấn play để nghe.";
+        voiceStop.style.display = "none";
+        voiceContinue.style.display = "inline-block";
+        voiceMic.style.display = "inline-block";
+        voiceMic.disabled = false;
+      });
+
+    } catch(err){
+      console.error("[SPEAK] Error:", err);
+      cleanupAudio(audio, {
+        reader,
+        mediaSource,
+        audioCtx,
+        srcNode,
+        analyser,
+        objectUrl
+      });
+      voiceStatus.innerText = (voiceLanguage === "en" ? "Speech error: " : "Lỗi phát âm: ") + err.message;
+      botSpeaking = false;
+      voiceMic.disabled = false;
+      voiceStop.style.display = "none";
+      voiceMic.style.display = "inline-block";
+    }
+  }
+voiceStop.onclick = () => {
+  if (currentAudio) {
+    currentAudio.pause();
+    currentAudio.currentTime = 0;
+    if (typeof currentAudio._cleanup === "function") {
+      currentAudio._cleanup({ reason: "stop" });
+    }
+    voiceStop.style.display = "none";
+    voiceMic.style.display = "inline-block";
+    voiceContinue.style.display = "inline-block";
+    voiceStatus.innerText = voiceLanguage === "en" ? "Playback stopped." : "Đã dừng phát âm.";
+  }
+};
+
+voiceContinue.onclick = () => {
+  if (lastReply) {
+    speak(lastReply, lastVoiceLang || voiceLanguage);
+  }
+};
+
+
+// ==================== VOICE CHAT (song ngữ Anh - Việt) ====================
+
+// Kiểm tra hỗ trợ API
+if (!("webkitSpeechRecognition" in window || "SpeechRecognition" in window)) {
+  voiceStatus.innerText = voiceLanguage === "en"
+    ? "Your browser does not support speech recognition."
+    : "Trình duyệt của bạn không hỗ trợ nhận diện giọng nói.";
+} else {
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  recognition = new SpeechRecognition();
+
+  // Cấu hình cơ bản
+  recognition.continuous = false;
+  recognition.interimResults = false;
+  recognition.lang = getRecognitionLocale();
+
+  voiceMic.onclick = () => {
+    if (isListening) {
+      recognition.stop();
+      return;
+    }
+    recognition.lang = getRecognitionLocale();
+    recognition.start();
+  };
+
+  recognition.onstart = () => {
+    isListening = true;
+    voiceMic.classList.add("listening");
+    voiceStatus.innerText = voiceLanguage === "en" ? "Listening..." : "Đang nghe...";
+  };
+
+  recognition.onend = () => {
+      isListening = false;
+      voiceMic.classList.remove("listening");
+      if (!botSpeaking) {
+    voiceStatus.innerText = getIdleVoiceStatus();
+      }
+    };
+
+  recognition.onerror = (e) => {
+    console.error(e);
+    isListening = false;
+    voiceMic.classList.remove("listening");
+    voiceStatus.innerText = voiceLanguage === "en"
+      ? "Speech recognition error, please try again."
+      : "Lỗi nhận diện giọng nói, vui lòng thử lại.";
+  };
+
+recognition.onresult = (event) => {
+  const transcript = event.results[0][0].transcript.trim();
+  const detectedLang = detectTextLanguage(transcript);
+  let statusOverridden = false;
+  if (detectedLang && detectedLang !== voiceLanguage) {
+    setVoiceLanguage(detectedLang, { silent: true });
+    voiceStatus.innerText = detectedLang === "en"
+      ? "Detected English. Switched to EN mode..."
+      : "Phát hiện tiếng Việt. Đã chuyển sang VN...";
+    recognition.lang = getRecognitionLocale();
+    statusOverridden = true;
+  }
+  addMessage(transcript, "user");
+
+  // Hiển thị trạng thái “đang suy nghĩ...”
+  if (!statusOverridden) {
+    const thinkingLabel = voiceLanguage === "en" ? "🤔 Thinking..." : "🤔 Đang suy nghĩ...";
+    voiceStatus.innerHTML = `
+      ${thinkingLabel}
+      <div class="typing-indicator" style="display:inline-flex; margin-left:8px;">
+        <span></span><span></span><span></span>
+      </div>
+    `;
+  }
+
+  const indicator = showTypingIndicator();
+  voiceMic.disabled = true;
+
+  fetch("http://127.0.0.1:5000/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ conversationId, prompt: transcript, lang: voiceLanguage })
+  })
+    .then((res) => res.json())
+    .then(async (data) => {
+      hideTypingIndicator(indicator);
+      const reply = data.response || data.answer || "Xin lỗi, tôi chưa có câu trả lời.";
+      addMessage(reply, "bot");
+
+      // Hiển thị “đang phát âm”
+      voiceStatus.innerText = voiceLanguage === "en" ? "🔊 Speaking..." : "🔊 Đang phát âm...";
+      await speak(reply, voiceLanguage);
+    })
+    .catch(() => {
+      hideTypingIndicator(indicator);
+      addMessage("⚠️ Lỗi kết nối tới server.", "bot");
+      voiceStatus.innerText = voiceLanguage === "en"
+        ? "⚠️ Server connection error."
+        : "⚠️ Lỗi kết nối server.";
+    })
+    .finally(() => {
+
+      voiceMic.disabled = false;
+    });
+};
+
+
+
+}
+
+};
+</script>
+</body>
+</html>
